@@ -1,0 +1,78 @@
+import gymnasium as gym
+import numpy as np
+import matplotlib.pyplot as plt
+
+# --------------------------------------------------
+# Environment
+# --------------------------------------------------
+env = gym.make("FrozenLake-v1", is_slippery=True)
+
+n_states = env.observation_space.n
+n_actions = env.action_space.n
+
+# --------------------------------------------------
+# Q-learning function
+# --------------------------------------------------
+def q_learning(epsilon, episodes=3000, alpha=0.1, gamma=0.99):
+    Q = np.zeros((n_states, n_actions))
+    rewards_per_episode = []
+
+    for ep in range(episodes):
+        state, _ = env.reset()
+        total_reward = 0
+        done = False
+
+        while not done:
+            # ε-greedy action selection
+            if np.random.rand() < epsilon:
+                action = env.action_space.sample()
+            else:
+                action = np.argmax(Q[state])
+
+            next_state, reward, terminated, truncated, _ = env.step(action)
+            done = terminated or truncated
+
+            # ---- Reward shaping (KEY FIX) ----
+            if reward == 0 and not done:
+                reward = -0.01   # step penalty
+            if terminated and reward == 0:
+                reward = -1.0    # fell into hole
+
+            # Q update
+            Q[state, action] += alpha * (
+                reward + gamma * np.max(Q[next_state]) - Q[state, action]
+            )
+
+            state = next_state
+            total_reward += reward
+
+        rewards_per_episode.append(total_reward)
+
+    return rewards_per_episode
+
+
+# --------------------------------------------------
+# Run experiments
+# --------------------------------------------------
+episodes = 2000
+
+rewards_greedy = q_learning(epsilon=0.0, episodes=episodes)
+rewards_eps_greedy = q_learning(epsilon=0.1, episodes=episodes)
+
+# --------------------------------------------------
+# Visualization: Reward Trajectories
+# --------------------------------------------------
+window = 100
+
+def moving_average(data, window):
+    return np.convolve(data, np.ones(window)/window, mode="valid")
+
+plt.figure(figsize=(8, 4))
+plt.plot(moving_average(rewards_greedy, window), label="Greedy (ε = 0)")
+plt.plot(moving_average(rewards_eps_greedy, window), label="ε-Greedy (ε = 0.1)")
+plt.xlabel("Episode")
+plt.ylabel("Average Reward")
+plt.title("Exploration vs Exploitation")
+plt.legend()
+plt.grid(True)
+plt.show()
